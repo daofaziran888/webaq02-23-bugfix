@@ -14,8 +14,11 @@
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端（唯一运行单元）
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
 │   ├── src/domain/           每个模块独立数据计算与状态逻辑
+│   ├── src/domain/observations.ts  导线整份观测与版本摘要
+│   ├── src/domain/receipts.ts      办理单、凭据与冲突恢复
 │   ├── src/api/local-service.ts   本地数据服务：列表、筛选、动作流转、导出
 │   ├── src/data/             模块元数据 / 示例数据 / localStorage 持久化
+│   ├── src/router/index.ts   两页极简路由（history.pushState，无路由库）
 │   └── vite.config.ts        dev server 配置（open: false，无 /api 代理）
 ├── .gitignore
 └── docker-compose.yml
@@ -69,4 +72,9 @@ npm run build
   `frontend/src/data/seed.ts`。
 - 状态流转由 `local-service.ts` 统一落盘，模块级字段校验和动作规则在
   `frontend/src/domain/<模块>.ts`，共享页面不写业务判断。
-- 想回到初始数据：清掉浏览器里 `survey-field-desk:entries` 这一项，或调用 `resetModule(模块)`。
+- 数据层每次读取都回到 `localStorage` 最新内容，写入前重新读取再合并，只替换当前模块；
+  多个标签页先后办理不会用旧快照覆盖别人的结果。
+- 每次确认都落一张可回查的办理单（`survey-field-desk:operations`），正常确认同一动作只生效一次。
+  平差「执行计算」另存实际采纳的整份观测凭据；测绘报告提交沿用同一份已办结凭据。
+- 想回到初始数据：清掉浏览器里 `survey-field-desk:entries` 与 `survey-field-desk:operations`
+  这两项，或调用 `resetModule(模块)`。

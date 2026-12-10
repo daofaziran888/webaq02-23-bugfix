@@ -294,3 +294,14 @@ h2 {
 .output-summary { flex: 1; }
 .output-meta { font-size: 10px; color: var(--muted); white-space: nowrap; }
 .flow-more { font-size: 11px; color: var(--muted); text-align: center; margin: 6px 0 0; }
+/* 办理凭据回查 */
+.receipt-panel { background: #fbfcfa; }
+.receipt-card { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.receipt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.receipt-state { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #eef2f7; color: var(--muted); }
+.receipt-state.state-done { background: #dcfce7; color: #166534; }
+.receipt-state.state-review { background: #fee2e2; color: #991b1b; }
+.receipt-state.state-pending { background: #fef3c7; color: #92400e; }
+.receipt-line { font-size: 12px; margin: 6px 0 0; color: #334155; }
+.receipt-live { color: var(--muted); }
+.receipt-detail { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }

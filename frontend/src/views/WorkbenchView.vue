@@ -86,6 +86,45 @@
       </form>
     </div>
 
+    <details class="cross-module-panel receipt-panel" data-testid="receipt-panel" :open="operations.length > 0">
+      <summary class="cross-module-toggle">
+        办理凭据回查（{{ operations.length }} 单）
+        <span class="toggle-indicator">实际采纳的整份观测与进度</span>
+      </summary>
+      <div v-if="operations.length" class="cross-module-body">
+        <div
+          v-for="op in operations"
+          :key="op.id"
+          class="receipt-card"
+          :data-testid="`receipt-${op.id}`"
+          :data-state="op.state"
+        >
+          <div class="receipt-head">
+            <button class="link" type="button" :data-testid="`receipt-toggle-${op.id}`" @click="toggleOperation(op.id)">
+              {{ op.id }} · {{ op.action }}
+            </button>
+            <span class="receipt-state" :class="`state-${op.state}`">
+              {{ op.state === 'done' ? '已办结' : op.state === 'review' ? '待经办检查' : '未办结' }}
+            </span>
+          </div>
+          <p class="receipt-line" :data-testid="`receipt-progress-${op.id}`">
+            {{ op.progress }}
+          </p>
+          <p class="receipt-line receipt-live" :data-testid="`receipt-live-${op.id}`">
+            最新实际进度：{{ op.liveProgress }}
+          </p>
+          <div v-if="expandedOperation === op.id" class="receipt-detail" :data-testid="`receipt-evidence-${op.id}`">
+            <p v-if="op.evidence" class="receipt-line">实际采纳：{{ evidenceText(op) }}</p>
+            <p v-if="op.evidence" class="receipt-line">
+              观测编号：{{ op.evidence.observationIds.join('、') }}；采纳版本：{{ op.evidence.version }}
+            </p>
+            <p v-else class="receipt-line">尚未取得受理结果，重新进入可继续办理。</p>
+            <p v-if="op.calcReceiptId" class="receipt-line">采用平差凭据：{{ op.calcReceiptId }}</p>
+          </div>
+        </div>
+      </div>
+    </details>
+
     <details class="cross-module-panel" data-testid="cross-module-panel" :open="showCrossModule">
       <summary class="cross-module-toggle" @click.prevent="toggleCrossModule">
         跨模块数据流分析（{{ relevantFlows.length }} 组关联）
@@ -135,11 +174,11 @@ import {
   createEntry,
   downloadEntries,
   listEntries,
+  listOperations,
   moduleMeta,
   runAction as applyAction,
 } from '@/api/local-service'
-import type { EntryRow } from '@/data/types'
-import { executeAllFlows } from '@/domain/cross-module'
+import type { EntryRow, OperationView } from '@/data/types'
 import type { CrossModuleFlow } from '@/domain/cross-module'
 
 const props = defineProps<{ moduleKey: string }>()
@@ -169,10 +208,11 @@ const statusSummary = computed(() =>
   })),
 )
 
-// ----- 跨模块数据流面板 -----
+// ----- 跨模块数据流面板：按需加载，首屏不下载分析代码 -----
 const allFlows = ref<CrossModuleFlow[]>([])
 
-function refreshCrossModule() {
+async function refreshCrossModule() {
+  const { executeAllFlows } = await import('@/domain/cross-module')
   allFlows.value = executeAllFlows()
 }
 
@@ -192,10 +232,26 @@ const relevantFlows = computed(() => {
 function toggleCrossModule() {
   showCrossModule.value = !showCrossModule.value
   if (showCrossModule.value && allFlows.value.length === 0) {
-    refreshCrossModule()
+    void refreshCrossModule()
   }
 }
 // ---------------------------
+
+// ----- 办理凭据回查：两个标签页先后提交后，各自可查实际采纳的观测 -----
+const operations = ref<OperationView[]>([])
+const expandedOperation = ref<string>('')
+
+async function reloadOperations() {
+  operations.value = listOperations(meta.key)
+}
+
+function toggleOperation(id: string) {
+  expandedOperation.value = expandedOperation.value === id ? '' : id
+}
+
+function evidenceText(op: OperationView): string {
+  return op.evidence?.summary ?? op.liveProgress
+}
 
 function resetFilters() {
   filters.value = {}
@@ -236,7 +292,12 @@ async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
-    if (!result.ok) throw new Error(result.message)
+    if (!result.ok) {
+      // 已受理但未办结 / 冲突待查的提交不算失败：结果与最新进度都要显示出来。
+      errorMessage.value = result.message
+      await reload()
+      return
+    }
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
@@ -246,7 +307,7 @@ async function runAction(action: string, row: EntryRow) {
 let requestNumber = 0
 async function reload() {
   const current = ++requestNumber
-  errorMessage.value = ''
+  await reloadOperations()
   try {
     const payload = await listEntries(meta.key, filters.value)
     if (current !== requestNumber) return
